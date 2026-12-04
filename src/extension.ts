@@ -98,6 +98,26 @@ function showStartPage(context: vscode.ExtensionContext): void {
     });
   };
 
+  // 起動後に増えたフォルダを拾うため、パネルやウィンドウに戻ってきたとき・設定変更時に読み直す
+  const disposables: vscode.Disposable[] = [
+    panel.onDidChangeViewState((e) => {
+      if (e.webviewPanel.active) {
+        sendData();
+      }
+    }),
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused && panel.visible) {
+        sendData();
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('jpstartuppage')) {
+        sendData();
+      }
+    }),
+  ];
+  panel.onDidDispose(() => disposables.forEach((d) => d.dispose()), undefined, context.subscriptions);
+
   panel.webview.html = getStartPageHtml();
   panel.webview.onDidReceiveMessage(
     async (msg: { type: string; path?: string; newWindow?: boolean }) => {

@@ -50,6 +50,25 @@ export function getStartPageHtml(): string {
     color: var(--dim);
     margin: 0;
   }
+  .headRight {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .refresh {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    cursor: pointer;
+  }
+  .refresh:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
   .subtitle {
     font-family: var(--mono);
     font-size: 11px;
@@ -188,7 +207,10 @@ export function getStartPageHtml(): string {
   <div class="wrap">
     <div class="head">
       <h1>JP Startup Page</h1>
-      <p class="subtitle" id="subtitle">読み込み中…</p>
+      <div class="headRight">
+        <p class="subtitle" id="subtitle">読み込み中…</p>
+        <button class="refresh" id="refresh" type="button" title="一覧を読み直す (⌘R)">↻ 更新</button>
+      </div>
     </div>
     <div class="palette">
       <div class="searchRow">
@@ -212,6 +234,7 @@ export function getStartPageHtml(): string {
         <span><kbd>↑</kbd><kbd>↓</kbd> 選択</span>
         <span><kbd>↵</kbd> 開く</span>
         <span><kbd>⌘↵</kbd>・<kbd>⌘クリック</kbd> 新しいウィンドウ</span>
+        <span><kbd>⌘R</kbd> 更新</span>
       </div>
     </div>
   </div>
@@ -332,12 +355,25 @@ export function getStartPageHtml(): string {
 
   searchEl.addEventListener('input', render);
 
+  function requestRefresh() {
+    vscode.postMessage({ type: 'refresh' });
+  }
+  document.getElementById('refresh').addEventListener('click', () => {
+    requestRefresh();
+    searchEl.focus();
+  });
+
   // Webview では autofocus が効かないことがあるため、明示的にフォーカスする。
   // パネルがアクティブになった（iframe がフォーカスを得た）ときも検索欄へ移す
   searchEl.focus();
   window.addEventListener('focus', () => searchEl.focus());
 
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      requestRefresh();
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (visibleEntries.length === 0) return;
@@ -359,10 +395,21 @@ export function getStartPageHtml(): string {
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (msg.type === 'data') {
+      // 読み直しで選択がずれないよう、選択中のパスを覚えて選び直す
+      const prevIndex = selectedIndex;
+      const prevPath = visibleEntries[prevIndex] ? visibleEntries[prevIndex].path : null;
       projects = msg.projects;
       recents = msg.recents;
       subtitle.textContent = projects.length + ' projects';
       render();
+      if (prevPath) {
+        const same = visibleEntries[prevIndex] && visibleEntries[prevIndex].path === prevPath;
+        const idx = same ? prevIndex : visibleEntries.findIndex((v) => v.path === prevPath);
+        if (idx >= 0) {
+          selectedIndex = idx;
+          applySelection();
+        }
+      }
     }
   });
 

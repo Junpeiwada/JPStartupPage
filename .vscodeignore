@@ -8,3 +8,4 @@ Tools/**
 docs/**
 **/__pycache__/**
 *.vsix
+_temp/**

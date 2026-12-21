@@ -167,6 +167,29 @@ export function getStartPageHtml(): string {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .item .apps {
+    display: none;
+    gap: 6px;
+  }
+  .item:hover .apps,
+  .item.selected .apps {
+    display: flex;
+  }
+  .appButton {
+    font-family: var(--mono);
+    font-size: 10px;
+    line-height: 1;
+    color: var(--vscode-foreground);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 7px;
+    cursor: pointer;
+  }
+  .appButton:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
   .badge {
     font-family: var(--mono);
     font-size: 10px;
@@ -185,7 +208,8 @@ export function getStartPageHtml(): string {
   }
   .hints {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 6px 16px;
     padding: 10px 16px;
     border-top: 1px solid var(--border);
     font-family: var(--mono);
@@ -234,6 +258,8 @@ export function getStartPageHtml(): string {
         <span><kbd>↑</kbd><kbd>↓</kbd> 選択</span>
         <span><kbd>↵</kbd> 開く</span>
         <span><kbd>⌘↵</kbd>・<kbd>⌘クリック</kbd> 新しいウィンドウ</span>
+        <span><kbd>⌥↵</kbd> Codex</span>
+        <span><kbd>⇧↵</kbd> Claude</span>
         <span><kbd>⌘R</kbd> 更新</span>
       </div>
     </div>
@@ -257,6 +283,26 @@ export function getStartPageHtml(): string {
 
   function openProject(path, newWindow) {
     vscode.postMessage({ type: 'open', path: path, newWindow: !!newWindow });
+  }
+
+  function openInApp(path, app) {
+    vscode.postMessage({ type: 'openExternal', app: app, path: path });
+  }
+
+  function makeAppButton(entry, app, label, key) {
+    const button = document.createElement('button');
+    button.className = 'appButton';
+    button.type = 'button';
+    button.tabIndex = -1;
+    button.textContent = label;
+    button.title = label + ' アプリで開く (' + key + ')';
+    // 検索欄からフォーカスを奪わない（奪うと次の Enter がボタンと行の両方に効く）
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openInApp(entry.path, app);
+    });
+    return button;
   }
 
   function makeName(entry, filter) {
@@ -285,6 +331,13 @@ export function getStartPageHtml(): string {
     pathEl.className = 'path';
     pathEl.textContent = entry.path;
     div.appendChild(pathEl);
+    const apps = document.createElement('span');
+    apps.className = 'apps';
+    apps.append(
+      makeAppButton(entry, 'codex', 'Codex', '⌥↵'),
+      makeAppButton(entry, 'claude', 'Claude', '⇧↵')
+    );
+    div.appendChild(apps);
     if (entry.isGit) {
       const badge = document.createElement('span');
       badge.className = 'badge';
@@ -385,7 +438,15 @@ export function getStartPageHtml(): string {
       applySelection();
     } else if (e.key === 'Enter') {
       if (selectedIndex >= 0 && selectedIndex < visibleEntries.length) {
-        openProject(visibleEntries[selectedIndex].path, e.metaKey || e.ctrlKey);
+        const path = visibleEntries[selectedIndex].path;
+        const newWindow = e.metaKey || e.ctrlKey;
+        if (!newWindow && e.altKey) {
+          openInApp(path, 'codex');
+        } else if (!newWindow && e.shiftKey) {
+          openInApp(path, 'claude');
+        } else {
+          openProject(path, newWindow);
+        }
       }
     } else if (e.key !== 'Tab' && document.activeElement !== searchEl) {
       searchEl.focus();
